@@ -4,6 +4,7 @@ package rope
 
 import (
 	"slices"
+	"fmt"
 )
 
 const (
@@ -265,4 +266,13 @@ func init() {
 		}
 		fibonacci = append(fibonacci, next)
 	}
+}
+
+// panics if i is not in rope
+func (rope Rope[T]) At(i int) T {
+	leaf, at := rope.leafForOffset(i)
+	if at >= len(leaf.content) || at < 0 {
+		panic(fmt.Errorf("Rope.At(%v): i %v not found in rope; at %v >= len(leaf.content) %v", i, i, at, len(leaf.content)))
+	}
+	return leaf.content[at]
 }
