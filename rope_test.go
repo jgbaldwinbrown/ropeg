@@ -20,31 +20,47 @@ func expectInt(a, b int, t *testing.T) {
 	}
 }
 
-func TestAppend(t *testing.T) {
-	rope := NewString("foo")
-	expectString("foo", rope.String(), t)
+func NewString(s string) Rope[byte] {
+	return NewSlice([]byte(s))
+}
 
-	rope = rope.AppendString("bar")
-	expectString("foobar", rope.String(), t)
+func InsertString(r Rope[byte], pos int, s string) Rope[byte] {
+	return r.InsertSlice(pos, []byte(s))
+}
+
+func String(r Rope[byte]) string {
+	return string(r.SliceAll())
+}
+
+func AppendString(r Rope[byte], s string) Rope[byte] {
+	return r.AppendSlice([]byte(s))
+}
+
+func TestAppend(t *testing.T) {
+	rope := NewSlice([]byte("foo"))
+	expectString("foo", string(rope.SliceAll()), t)
+
+	rope = rope.AppendSlice([]byte("bar"))
+	expectString("foobar", string(rope.SliceAll()), t)
 
 	expectInt(6, rope.Length(), t)
 }
 
 func TestInsert(t *testing.T) {
 	rope := NewString("hello")
-	rope = rope.InsertString(rope.Length(), "world").InsertString(5, ", ")
+	rope = InsertString(InsertString(rope, rope.Length(), "world"), 5, ", ")
 
-	expectString("hello, world", rope.String(), t)
+	expectString("hello, world", String(rope), t)
 
-	rope = rope.InsertString(rope.Length(), "!")
-	expectString("hello, world!", rope.String(), t)
+	rope = InsertString(rope, rope.Length(), "!")
+	expectString("hello, world!", String(rope), t)
 }
 
 func TestSplit(t *testing.T) {
 	rope := NewString("how now")
 	left, right := rope.Split(3)
-	expectString("how", left.String(), t)
-	expectString(" now", right.String(), t)
+	expectString("how", String(left), t)
+	expectString(" now", String(right), t)
 }
 
 func TestSlice(t *testing.T) {
@@ -53,14 +69,14 @@ func TestSlice(t *testing.T) {
 
 	rope1 := NewString("hel")
 	rope2 := NewString("lo")
-	rope3 := Rope{
+	rope3 := Rope[byte]{
 		depth:  1,
 		length: rope1.length + rope2.length,
 		left:   &rope1,
 		right:  &rope2,
 	}
 
-	expectString("hello", rope3.String(), t)
+	expectString("hello", String(rope3), t)
 	expectString("ell", string(rope3.Slice(1, 4)), t)
 	expectString("ello", string(rope3.Slice(1, 40)), t)
 }
@@ -69,20 +85,20 @@ func TestDelete(t *testing.T) {
 	rope := NewString("how now brown cow")
 	rope = rope.Delete(8, 6)
 
-	expectString("how now cow", rope.String(), t)
+	expectString("how now cow", String(rope), t)
 }
 
 func TestEqual(t *testing.T) {
 	rope := NewString("how now brown cow")
 	rope = rope.Delete(8, 6)
 
-	if !rope.Equal(NewString("how now cow")) {
+	if !Equal(rope, NewString("how now cow")) {
 		t.Fatalf("expected ropes to be equal")
 	}
 
 	rope1 := NewString("hel")
 	rope2 := NewString("lo")
-	rope3 := Rope{
+	rope3 := Rope[byte]{
 		depth:  1,
 		length: rope1.length + rope2.length,
 		left:   &rope1,
@@ -91,42 +107,42 @@ func TestEqual(t *testing.T) {
 
 	rope4 := NewString("hel")
 	rope5 := NewString("lo")
-	rope6 := Rope{
+	rope6 := Rope[byte]{
 		depth:  1,
 		length: rope1.length + rope2.length,
 		left:   &rope4,
 		right:  &rope5,
 	}
 
-	if !rope6.Equal(rope3) {
+	if !Equal(rope6, rope3) {
 		t.Fatalf("expected ropes to be equal")
 	}
 
-	expectString("hello", rope6.String(), t)
-	expectString("hello", rope3.String(), t)
+	expectString("hello", String(rope6), t)
+	expectString("hello", String(rope3), t)
 
-	ropeX := NewString(strings.Repeat("A", 4097)).AppendString(strings.Repeat("A", 1137))
-	ropeY := NewString(strings.Repeat("A", 1137)).AppendString(strings.Repeat("A", 4097))
-	if !ropeX.Equal(ropeY) {
+	ropeX := AppendString(NewString(strings.Repeat("A", 4097)), strings.Repeat("A", 1137))
+	ropeY := AppendString(NewString(strings.Repeat("A", 1137)), strings.Repeat("A", 4097))
+	if !Equal(ropeX, ropeY) {
 		t.Fatalf("expected ropes to be equal")
 	}
 
-	ropeX = ropeX.AppendString("X")
-	ropeY = ropeY.AppendString("Y")
-	if ropeX.Equal(ropeY) {
+	ropeX = AppendString(ropeX, "X")
+	ropeY = AppendString(ropeY, "Y")
+	if Equal(ropeX, ropeY) {
 		t.Fatalf("expected ropes not to be equal")
 	}
 }
 
-func refer(rope Rope) *Rope {
+func refer[T any](rope Rope[T]) *Rope[T] {
 	return &rope
 }
 
 func TestBalance(t *testing.T) {
 	rope := NewString("hello")
 	for i := 0; i < 32; i++ {
-		newRope := New()
-		rope = Rope{
+		newRope := New[byte]()
+		rope = Rope[byte]{
 			length: 5,
 			depth:  i + 1,
 			left:   refer(rope), // this is such a hack
@@ -134,7 +150,7 @@ func TestBalance(t *testing.T) {
 		}
 	}
 
-	expectString("hello", rope.String(), t)
+	expectString("hello", String(rope), t)
 
 	if rope.isBalanced() {
 		t.Fatalf("expected rope to be unbalanced")
@@ -146,14 +162,14 @@ func TestBalance(t *testing.T) {
 		t.Fatalf("expected rope to be balanced")
 	}
 
-	expectString("hello", rope.String(), t)
+	expectString("hello", String(rope), t)
 	expectInt(5, rope.Length(), t)
 }
 
 func TestBigString(t *testing.T) {
-	rope := New()
+	rope := New[byte]()
 	for i := 0; i < 65536; i++ {
-		rope = rope.AppendString("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+		rope = AppendString(rope, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	}
 
 	rope = rope.Rebalance()
@@ -162,7 +178,7 @@ func TestBigString(t *testing.T) {
 	}
 
 	for i := 1; i < 11; i++ {
-		rope = rope.InsertString(65536/i, "foo")
+		rope = rope.InsertSlice(65536/i, []byte("foo"))
 	}
 
 	rope = rope.Rebalance()
@@ -188,7 +204,7 @@ Signifying nothing.`
 	rope := NewString("")
 	scanner := bufio.NewScanner(strings.NewReader(scottishPlay))
 	for scanner.Scan() {
-		rope = rope.AppendString(scanner.Text())
+		rope = AppendString(rope, scanner.Text())
 	}
 
 	buf := make([]byte, 1000)
@@ -211,9 +227,9 @@ Signifying nothing.`
 func TestReadAtCrossingLeaves(t *testing.T) {
 	var builder strings.Builder
 
-	rope := New()
+	rope := New[byte]()
 	for i := 0; i < 65535; i++ {
-		rope = rope.AppendString(fmt.Sprintf("%v:", i))
+		rope = AppendString(rope, fmt.Sprintf("%v:", i))
 		builder.WriteString(fmt.Sprintf("%v:", i))
 	}
 

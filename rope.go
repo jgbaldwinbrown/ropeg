@@ -3,8 +3,7 @@
 package rope
 
 import (
-	"bytes"
-	"strings"
+	"slices"
 )
 
 const (
@@ -17,40 +16,48 @@ const (
 // Instead, all operations return a new rope with the requested changes.
 //
 // This persistence makes it easy to store old versions of a Rope just by holding on to old roots.
-type Rope struct {
-	content       string
+type Rope[T any] struct {
+	content       []T
 	length, depth int
-	left, right   *Rope
+	left, right   *Rope[T]
 }
 
 // Return a new empty rope.
-func New() Rope {
-	return Rope{}
+func New[T any]() Rope[T] {
+	return Rope[T]{}
 }
 
 // Return a new rope with the contents of string s.
-func NewString(s string) Rope {
-	return Rope{content: s, length: len(s)}
+func NewSlice[S ~[]T, T any](ss ...S) Rope[T] {
+	r := Rope[T]{}
+	for _, s := range ss {
+		r.length += len(s)
+	}
+	r.content = make([]T, 0, r.length)
+	for _, s := range ss {
+		r.content = append(r.content, s...)
+	}
+	return r
 }
 
 // Notice that all of the methods take and return ropes by value.
 // This is slightly less efficient than if we'd done pointers, but it
 // seems cleaner from a "persistent data structure" point of view.
 
-func (rope Rope) concat(other Rope) Rope {
+func (rope Rope[T]) concat(other Rope[T]) Rope[T] {
 	switch {
 	case rope.length == 0:
 		return other
 	case other.length == 0:
 		return rope
 	case rope.length+other.length <= maxLeafSize:
-		return NewString(rope.String() + other.String())
+		return NewSlice(rope.SliceAll(), other.SliceAll())
 	default:
 		depth := rope.depth
 		if other.depth > depth {
 			depth = other.depth
 		}
-		return Rope{
+		return Rope[T]{
 			length: rope.length + other.length,
 			depth:  depth + 1,
 			left:   &rope,
@@ -60,17 +67,17 @@ func (rope Rope) concat(other Rope) Rope {
 }
 
 // Return a new rope that is the concatenation of this rope and the other rope.
-func (rope Rope) Append(other Rope) Rope {
+func (rope Rope[T]) Append(other Rope[T]) Rope[T] {
 	return rope.concat(other).rebalanceIfNeeded()
 }
 
 // Return a new rope that is the concatenation of this rope and string s.
-func (rope Rope) AppendString(other string) Rope {
-	return rope.Append(NewString(other))
+func (rope Rope[T]) AppendSlice(other ...[]T) Rope[T] {
+	return rope.Append(NewSlice(other...))
 }
 
 // Return a new rope with length bytes at offset deleted.
-func (rope Rope) Delete(offset, length int) Rope {
+func (rope Rope[T]) Delete(offset, length int) Rope[T] {
 	if length == 0 || offset == rope.length {
 		return rope
 	}
@@ -81,17 +88,13 @@ func (rope Rope) Delete(offset, length int) Rope {
 }
 
 // Returns true if this rope is equal to other.
-func (rope Rope) Equal(other Rope) bool {
-	if rope == other {
-		return true
-	}
-
+func (rope Rope[T]) EqualFunc(other Rope[T], eq func(T, T) bool) bool {
 	if rope.length != other.length {
 		return false
 	}
 
 	for i := 0; i < rope.length; i += maxLeafSize {
-		if !bytes.Equal(rope.Slice(i, i+maxLeafSize), other.Slice(i, i+maxLeafSize)) {
+		if !slices.EqualFunc(rope.Slice(i, i+maxLeafSize), other.Slice(i, i+maxLeafSize), eq) {
 			return false
 		}
 	}
@@ -99,8 +102,14 @@ func (rope Rope) Equal(other Rope) bool {
 	return true
 }
 
+func Equal[T comparable](r Rope[T], other Rope[T]) bool {
+	return r.EqualFunc(other, func(a, b T) bool {
+		return a == b
+	})
+}
+
 // Return a new rope with the contents of other inserted at the given index.
-func (rope Rope) Insert(at int, other Rope) Rope {
+func (rope Rope[T]) Insert(at int, other Rope[T]) Rope[T] {
 	switch at {
 	case 0:
 		return other.Append(rope)
@@ -113,25 +122,25 @@ func (rope Rope) Insert(at int, other Rope) Rope {
 }
 
 // Return a new rope with the contents of string other inserted at the given index.
-func (rope Rope) InsertString(at int, other string) Rope {
-	return rope.Insert(at, NewString(other))
+func (rope Rope[T]) InsertSlice(at int, other []T) Rope[T] {
+	return rope.Insert(at, NewSlice(other))
 }
 
 // Return the length of the rope in bytes.
-func (rope Rope) Length() int {
+func (rope Rope[T]) Length() int {
 	return rope.length
 }
 
 // Return a new version of this rope that is balanced for better performance.
 // Generally speaking, this will be invoked automatically during the course of other operations and
 // thus only needs to be called if you know you'll be generating a lot of unbalanced ropes.
-func (rope Rope) Rebalance() Rope {
+func (rope Rope[T]) Rebalance() Rope[T] {
 	if rope.isBalanced() {
 		return rope
 	}
 
-	var leaves []Rope
-	rope.walk(func(node Rope) {
+	var leaves []Rope[T]
+	rope.walk(func(node Rope[T]) {
 		leaves = append(leaves, node)
 	})
 
@@ -139,23 +148,27 @@ func (rope Rope) Rebalance() Rope {
 }
 
 // Return the bytes in [a, b)
-func (rope Rope) Slice(a, b int) []byte {
-	p := make([]byte, b-a)
+func (rope Rope[T]) Slice(a, b int) []T {
+	p := make([]T, b-a)
 	n, _ := rope.ReadAt(p, int64(a))
 	return p[:n]
 }
 
+func (rope Rope[T]) SliceAll() []T {
+	return rope.Slice(0, rope.length)
+}
+
 // Returns two new ropes, one containing the content to the left of the given index and the other the content to the right.
-func (rope Rope) Split(at int) (Rope, Rope) {
+func (rope Rope[T]) Split(at int) (Rope[T], Rope[T]) {
 	switch {
 	case rope.isLeaf():
-		return NewString(rope.content[0:at]), NewString(rope.content[at:])
+		return NewSlice(rope.content[0:at]), NewSlice(rope.content[at:])
 
 	case at == 0:
-		return Rope{}, rope
+		return Rope[T]{}, rope
 
 	case at == rope.length:
-		return rope, Rope{}
+		return rope, Rope[T]{}
 
 	case at < rope.left.length:
 		left, right := rope.left.Split(at)
@@ -170,21 +183,7 @@ func (rope Rope) Split(at int) (Rope, Rope) {
 	}
 }
 
-// Return the contents of the rope as a string.
-func (rope Rope) String() string {
-	if rope.isLeaf() {
-		return rope.content
-	}
-
-	var builder strings.Builder
-	rope.walk(func(node Rope) {
-		builder.WriteString(node.content)
-	})
-
-	return builder.String()
-}
-
-func (rope Rope) isBalanced() bool {
+func (rope Rope[T]) isBalanced() bool {
 	switch {
 	case rope.isLeaf():
 		return true
@@ -195,11 +194,11 @@ func (rope Rope) isBalanced() bool {
 	}
 }
 
-func (rope Rope) isLeaf() bool {
+func (rope Rope[T]) isLeaf() bool {
 	return rope.left == nil
 }
 
-func (rope Rope) leafForOffset(at int) (Rope, int) {
+func (rope Rope[T]) leafForOffset(at int) (Rope[T], int) {
 	switch {
 	case rope.isLeaf():
 		return rope, at
@@ -210,7 +209,7 @@ func (rope Rope) leafForOffset(at int) (Rope, int) {
 	}
 }
 
-func (rope Rope) rebalanceIfNeeded() Rope {
+func (rope Rope[T]) rebalanceIfNeeded() Rope[T] {
 	if rope.isBalanced() || abs(rope.left.depth-rope.right.depth) < maxDepth {
 		return rope
 	}
@@ -218,7 +217,7 @@ func (rope Rope) rebalanceIfNeeded() Rope {
 	return rope.Rebalance()
 }
 
-func (rope Rope) walk(callback func(Rope)) {
+func (rope Rope[T]) walk(callback func(Rope[T])) {
 	if rope.isLeaf() {
 		callback(rope)
 	} else {
@@ -234,7 +233,7 @@ func abs(a int) int {
 	return a
 }
 
-func merge(leaves []Rope, start, end int) Rope {
+func merge[T any](leaves []Rope[T], start, end int) Rope[T] {
 	length := end - start
 	switch length {
 	case 1:
