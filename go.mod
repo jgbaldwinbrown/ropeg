@@ -1,3 +1,3 @@
-module github.com/deadpixi/rope
+module github.com/jgbaldwinbrown/grope
 
 go 1.18
