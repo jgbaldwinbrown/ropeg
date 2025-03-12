@@ -276,3 +276,11 @@ func (rope Rope[T]) At(i int) T {
 	}
 	return leaf.content[at]
 }
+
+func (rope Rope[T]) InsertVal(i int, val T) Rope[T] {
+	return rope.InsertSlice(i, []T{val})
+}
+
+func (rope Rope[T]) Set(i int, val T) Rope[T] {
+	return rope.Delete(i, 1).InsertVal(i, val)
+}

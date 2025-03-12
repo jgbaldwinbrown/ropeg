@@ -266,3 +266,12 @@ func TestIntRope(t *testing.T) {
 		t.Errorf("sl %v != expect %v", sl, expect)
 	}
 }
+
+func TestSet(t *testing.T) {
+	r := NewSlice([]int{3, 4, 5, 6}).Set(1, 25)
+	sl := r.SliceAll()
+	expect := []int{3, 25, 5, 6}
+	if !reflect.DeepEqual(sl, expect) {
+		t.Errorf("sl %v != expect %v", sl, expect)
+	}
+}
