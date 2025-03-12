@@ -1,3 +1,3 @@
-module github.com/jgbaldwinbrown/grope
+module github.com/jgbaldwinbrown/ropeg
 
 go 1.18

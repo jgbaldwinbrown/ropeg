@@ -1,6 +1,6 @@
 // The rope package provides an immutable, value-oriented Rope.
 // Ropes allow large sequences of text to be manipulated efficiently.
-package rope
+package ropeg
 
 import (
 	"slices"
