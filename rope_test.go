@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -253,4 +254,15 @@ func TestReaderFrom(t *testing.T) {
 	}
 
 	expectString("bar:baz:quux:", builder.String(), t)
+}
+
+func TestIntRope(t *testing.T) {
+	r := NewSlice([]int{3, 4, 5, 6})
+	r = r.AppendSlice([]int{7, 8, 9, 10})
+	r = r.InsertSlice(2, []int{22})
+	sl := r.SliceAll()
+	expect := []int{3, 4, 22, 5, 6, 7, 8, 9, 10}
+	if !reflect.DeepEqual(sl, expect) {
+		t.Errorf("sl %v != expect %v", sl, expect)
+	}
 }
